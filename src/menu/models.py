@@ -1,0 +1,6 @@
+from enum import Enum
+
+class SafetyStatus(Enum):
+    SAFE = "SAFE"
+    ALLERGY_BLOCK = "ALLERGY_BLOCK"
+    HIGH_RISK_CROSS_CONTAMINATION = "HIGH_RISK_CROSS_CONTAMINATION"
