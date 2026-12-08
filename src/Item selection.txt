@@ -1,0 +1,4 @@
+Item selection rough outline 
+highlight item when user clicks 
+display price 
+option to select number of items to add to basket and then add basket 
