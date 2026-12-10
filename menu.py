@@ -1,26 +1,3 @@
-"""
-FUNCTION show_menu(menu)
-
-    IF menu is empty THEN
-        PRINT a message saying the menu is empty
-        RETURN
-    END IF
-
-    FOR each item_number in menu DO
-
-        item_details = the value stored for that item_number
-
-        name = the item name from item_details
-        price = the item price from item_details
-
-        PRINT one line in this form:
-            item_number, a dot, a space, name, " - £", price
-            with the price shown using exactly 2 decimal places
-
-    END FOR
-
-END FUNCTION
-"""
 menu = {
     1: ("Burger", 5.50),
     2: ("Fries", 2.00),
@@ -72,7 +49,7 @@ def remove_item(order):
         print("Your order is empty, nothing to remove.")
         return
     show_order(order)
-    choice = input("Enter the number to remove, or 'm' for menu: ").strip().lower()
+    choice = input("Enter the number of the item you would like to remove from your order, or enter 'm' to return to the menu: ").strip().lower()
     if choice == "m":
         return
     if not (choice.isdecimal() and 1 <= int(choice) <= len(order)):
@@ -99,7 +76,7 @@ def take_order():
         show_order(order)
         print(f"Total: £{get_total(order):.2f}")
 
-        choice = input("\nEnter item number, 'r' to remove, 'm' for menu, or 'c' to checkout: ").strip().lower()
+        choice = input("\nTo add an item to your order enter the item number, enter 'r' to remove an item from your order,enter 'm' for menu, or enter 'c' to checkout: ").strip().lower()
 
         if choice == "c":
             print("\n--- Checkout ---")
@@ -118,6 +95,3 @@ def take_order():
 
 if __name__ == "__main__":
     take_order()
-# if item is removed the list is updated and updates when added. e.g.,
-# if drink removed Milkshake is updated to item whatever it was removed to once added an item return to the menu
-# If the user selects menu they go back to the menu or if they select checkout they exist (test case)
