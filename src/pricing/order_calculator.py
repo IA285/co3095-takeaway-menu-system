@@ -11,10 +11,10 @@ def calculate_bill(items: list, is_takeaway: bool=True, include_bag: bool=False,
     for item in items:
         qty = item.get("quantity", 0)
         price = item.get("price", 0.0)
-        category = str(item.get"cateogry", "HOT_FOOD")).strip().upper()
+        category = str(item.get("category", "HOT_FOOD")).strip().upper()
 
         if qty <= 0 or price < 0:
-            raise EmptybasketError(f"Invalid quantity: ({qty}) or price: ({price})")
+            raise EmptyBasketError(f"Invalid quantity: ({qty}) or price: ({price})")
 
         line_net = price * qty
         total += line_net
@@ -46,5 +46,10 @@ def calculate_bill(items: list, is_takeaway: bool=True, include_bag: bool=False,
     gross_total = total + vat_total + FeeForSmallOrders + FeeForBag + FeeForLateNight
 
     return {
-        ""
+        "subtotal": round(total, 2),
+        "vat": round(vat_total, 2),
+        "SmallOrderFEE": round(FeeForSmallOrders, 2),
+        "bagFee": round(FeeForBag, 2),
+        "LateOrderFEE": round(FeeForLateNight, 2),
+        "total": round(gross_total, 2),
     }
