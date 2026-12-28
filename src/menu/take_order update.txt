@@ -1,0 +1,20 @@
+def take_order():
+    order = []
+    while True:
+        print("\n--- Takeaway Menu ---")
+        show_menu(menu)
+        print("--- End of Menu ---")
+        show_order(order)
+        print(f"Total: £{get_total(order):.2f}")
+
+        choice = input("\nTo add an item to your order enter the item number, enter 'r' to remove an item from your order,enter 'm' for menu, or enter 'c' to checkout: ").strip().lower()
+
+        if choice == "c":
+            print("\n--- Checkout ---")
+            show_order(order)
+            print(f"Final total: £{get_total(order):.2f}")
+            address=delivery_address()
+            now=datetime.datetime.now()
+            ready_early = now + datetime.timedelta(minutes=15)
+            ready_late = now + datetime.timedelta(minutes=30)
+            print(f"Thank you for ordering! Your order should be ready between "f"{ready_early:%H:%M} and {ready_late:%H:%M}.")
