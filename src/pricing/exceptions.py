@@ -1,0 +1,2 @@
+class EmptyBasketError(Exception):
+    pass
