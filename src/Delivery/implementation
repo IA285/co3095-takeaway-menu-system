@@ -1,0 +1,10 @@
+if choice == "c":
+            print("\n--- Checkout ---")
+            show_order(order)
+            print(f"Final total: £{get_total(order):.2f}")
+            address=delivery_address()
+            now=datetime.datetime.now()
+            ready_early = now + datetime.timedelta(minutes=15)
+            ready_late = now + datetime.timedelta(minutes=30)
+            print(f"Thank you for ordering! Your order should be ready between "f"{ready_early:%H:%M} and {ready_late:%H:%M}.")
+            break
