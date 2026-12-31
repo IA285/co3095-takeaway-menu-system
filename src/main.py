@@ -621,5 +621,212 @@ def delivery_address():
     }
 
 
+# PAYMENT DETAILS
+
+# Validate credit card number using Luhn Algorithm
+def luhn_algorithm(card_number):
+    def digits_of(n):
+        return [int(d) for d in str(n)]  # Convert each character in the number to an integer
+    digits = digits_of(card_number)  # Get all digits of the card number
+    odd_digits = digits[-1::-2]  # Get digits from the right, skipping one digit each time (odd positions)
+    even_digits = digits[-2::-2]  # Get every second digit from the right (even positions)
+    checksum = sum(odd_digits)  # Sum all odd position digits
+    for d in even_digits:
+        checksum += sum(digits_of(d * 2))  # Double each even position digit and sum the resulting digits
+    return checksum % 10 == 0  # Return True if checksum modulo 10 is 0
+
+
+def card_details(prompt):
+    while True:
+        value = input(prompt).strip()
+        if value == "":
+            print("This field cannot be empty.")
+            continue
+        if not value.isascii() or not value.isdigit():
+            print("Enter digits only, with no spaces or hyphens.")
+            continue
+        if not luhn_algorithm(value):
+            print("This card number is not valid.")
+            continue
+        return value
+
+
+def csc_details(prompt):
+    while True:
+        value = input(prompt).strip()
+        if value == "":
+            print("This field cannot be empty.")
+            continue
+        if len(value) != 3:
+            print("Please enter a valid value")
+        else:
+            return value
+
+
+def card_name(prompt):
+    while True:
+        value = input(prompt).strip()
+        if value == "":
+            print("This field cannot be empty.")
+            continue
+        try:
+            int(value)
+            print("Please enter text, not a number.")
+        except ValueError:
+            return value
+
+
+def payment_details():
+    print("\nPlease enter your payment details below")
+    card_number = card_details("Please enter your card number:")  # use 5555555555554444 for testing it works
+    name = card_name("Please enter your name:")  # use test
+    csc_number = csc_details("Please enter the three digits on the back of your card:")  # use 123
+    # only the name and last four digits are returned; the full number and CSC are not kept
+    return {"name": name, "card_last4": card_number[-4:]}
+
+
+# DRINK OPTIONS
+
+COLD_FLAVOURS = {"COLA", "LEMONADE", "ORANGE", "CHERRY", "MANGO", "WATER"}
+HOT_FLAVOURS = {"AMERICANO", "LATTE", "CAPPUCCINO", "TEA", "HOT_CHOCOLATE"}
+VALID_ICE_LEVELS = {"NO_ICE", "LIGHT_ICE", "REGULAR_ICE", "EXTRA_ICE"}
+
+FLAVOUR_SURCHARGES = {
+    "CHERRY": 0.30,
+    "MANGO": 0.50,
+    "HOT_CHOCOLATE": 0.40,
+    "LATTE": 0.25,
+    "CAPPUCCINO": 0.25,
+}
+
+
+def select_drink_options(drink: dict, flavour: str, ice_level: str = "NO_ICE") -> dict:
+    if not isinstance(drink, dict):
+        raise InvalidDrinkError("Drink must be a dictionary.")
+
+    required_keys = {"name", "drink_type", "base_price"}
+    if not required_keys.issubset(drink.keys()):
+        raise InvalidDrinkError("Drink is missing requiredd keys: name, drink_type, base_price.")
+
+    name = drink["name"]
+    drink_type = drink["drink_type"]
+    base_price = drink["base_price"]
+
+    if not isinstance(name, str) or not name.strip():
+        raise InvalidDrinkError("Drink name must be a non-empty string.")
+
+    if not isinstance(drink_type, str) or drink_type.strip().upper() not in {"HOT", "COLD"}:
+        raise InvalidDrinkError(f"Unsupported drink type: {drink_type}. Use HOT or COLD.")
+
+    if isinstance(base_price, bool) or not isinstance(base_price, (int, float)) or base_price <= 0:
+        raise InvalidDrinkError("Base price must be a positive number.")
+
+    if not isinstance(flavour, str) or not flavour.strip():
+        raise InvalidDrinkOptionError("Flavour must be a non-empty string.")
+
+    if not isinstance(ice_level, str) or not ice_level.strip():
+        raise InvalidDrinkOptionError("Ice level must be a non-empty string.")
+
+    normalised_type = drink_type.strip().upper()
+    normalised_flavour = flavour.strip().upper()
+    normalised_ice = ice_level.strip().upper()
+
+    if normalised_ice not in VALID_ICE_LEVELS:
+        raise InvalidDrinkOptionError(
+            f"Invalid ice level '{ice_level}'. Choose from NO_ICE, LIGHT_ICE, REGULAR_ICE, or EXTRA_ICE."
+        )
+
+    if normalised_type == "HOT":
+        if normalised_flavour not in HOT_FLAVOURS:
+            raise InvalidDrinkOptionError(f"Flavour '{normalised_flavour}' is not available for HOT drinks.")
+        if normalised_ice != "NO_ICE":
+            raise InvalidDrinkOptionError("Ice cannot be added to HOT drinks.")
+    else:
+        if normalised_flavour not in COLD_FLAVOURS:
+            raise InvalidDrinkOptionError(f"Flavour '{normalised_flavour}' is not available for COLD drinks.")
+
+    surcharge = FLAVOUR_SURCHARGES.get(normalised_flavour, 0.00)
+    adjusted_price = round(base_price + surcharge, 2)
+
+    return {
+        "name": name.strip(),
+        "drink_type": normalised_type,
+        "flavour": normalised_flavour,
+        "ice_level": normalised_ice,
+        "base_price": round(float(base_price), 2),
+        "surcharge": round(surcharge, 2),
+        "adjusted_price": adjusted_price,
+    }
+
+
+# ITEM SIZES
+
+VALID_SIZES = {"SMALL", "REGULAR", "LARGE"}
+
+SIZE_MULTIPLIERS = {
+    "SMALL": 0.85,
+    "REGULAR": 1.00,
+    "LARGE": 1.30,
+}
+
+# categories that only allow certain sizes
+CATEGORY_ALLOWED_SIZES = {
+    "BURGER": {"REGULAR", "LARGE"},
+    "PIZZA": {"SMALL", "REGULAR", "LARGE"},
+    "FRIES": {"SMALL", "REGULAR", "LARGE"},
+    "DRINK": {"SMALL", "REGULAR", "LARGE"},
+    "HOT_DRINK": {"REGULAR", "LARGE"},
+    "DESSERT": {"REGULAR"},
+}
+
+
+def apply_item_size(item: dict, size: str) -> dict:
+    if not isinstance(item, dict):
+        raise InvalidItemError("Item must be a dictionary.")
+
+    required_keys = {"name", "category", "base_price"}
+    if not required_keys.issubset(item.keys()):
+        raise InvalidItemError("Item is missing required keys: name, category, base_price.")
+
+    name = item["name"]
+    category = item["category"]
+    base_price = item["base_price"]
+
+    if not isinstance(name, str) or not name.strip():
+        raise InvalidItemError("Item name must be a non-empty string.")
+
+    if not isinstance(category, str) or category.strip().upper() not in CATEGORY_ALLOWED_SIZES:
+        raise InvalidItemError(f"Unsupported item category: {category}")
+
+    if isinstance(base_price, bool) or not isinstance(base_price, (int, float)) or base_price <= 0:
+        raise InvalidItemError("(Base) Price must be a positive number.")
+
+    if not isinstance(size, str) or not size.strip():
+        raise InvalidSizeError("Size must be a non-empty string.")
+
+    normalised_category = category.strip().upper()
+    normalised_size = size.strip().upper()
+
+    if normalised_size not in VALID_SIZES:
+        raise InvalidSizeError(f"Invalid size '{size}'. Please choose from SMALL, REGULAR, or LARGE.")
+
+    allowed_for_category = CATEGORY_ALLOWED_SIZES[normalised_category]
+    if normalised_size not in allowed_for_category:
+        raise InvalidSizeError(
+            f"Size '{normalised_size}' is not available, for category: '{normalised_category}'."
+        )
+
+    multiplier = SIZE_MULTIPLIERS[normalised_size]
+    adjusted_price = round(base_price * multiplier, 2)
+
+    return {
+        "name": name.strip(),
+        "category": normalised_category,
+        "size": normalised_size,
+        "base_price": round(float(base_price), 2),
+        "adjusted_price": adjusted_price,
+    }
+
+
 if __name__ == "__main__":
     take_order()
