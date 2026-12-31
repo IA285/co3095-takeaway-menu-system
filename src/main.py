@@ -285,6 +285,147 @@ def edit_customer_details(details):
             print("Invalid choice. Please try again.")
 
 
+# MENU ITEM DETAILS
+# Sample data used by customisation, allergen checks and VAT categories.
+# The team can adjust ingredients and kitchen stations.
+
+MENU_DETAILS = {
+    1: {"category": "BURGER", "item_type": "BURGER", "vat": "HOT_FOOD",
+        "ingredients": ["beef", "gluten", "cheese"], "station": "SHARED_GRILL"},
+    2: {"category": "FRIES", "vat": "HOT_FOOD",
+        "ingredients": ["potato"], "station": "SHARED_FRYER"},
+    3: {"category": "DRINK", "drink_type": "COLD", "vat": "SOFT_DRINK",
+        "ingredients": ["water", "sugar"], "station": "DRINKS"},
+    4: {"category": "DRINK", "vat": "SOFT_DRINK",
+        "ingredients": ["milk", "sugar"], "station": "DRINKS"},
+}
+
+LATE_NIGHT_START_HOUR = 23  # 23:00 onwards
+LATE_NIGHT_END_HOUR = 5     # until 05:00
+
+
+# TAKE ORDER HELPERS
+
+def ask_yes_no(prompt):
+    while True:
+        answer = input(prompt).strip().lower()
+        if answer in ("y", "yes"):
+            return True
+        if answer in ("n", "no"):
+            return False
+        print("Please enter y or n.")
+
+
+def menu_number_for(name, line_info):
+    """Return the menu item number behind an order line (or None)."""
+    if name in line_info:
+        return line_info[name]["item_number"]
+    for number, (menu_name, _price) in menu.items():
+        if menu_name == name:
+            return number
+    return None
+
+
+def choose_size(name, category, price):
+    """Ask for a size (blank = REGULAR). Returns (size, adjusted price)."""
+    allowed = sorted(CATEGORY_ALLOWED_SIZES[category])
+    while True:
+        size = input(f"Size ({'/'.join(allowed)}, blank for REGULAR): ").strip() or "REGULAR"
+        try:
+            result = apply_item_size(
+                {"name": name, "category": category, "base_price": price}, size)
+            return result["size"], result["adjusted_price"]
+        except (InvalidSizeError, InvalidItemError) as error:
+            print(error)
+
+
+def choose_toppings(name, item_type, price):
+    """Ask for up to 3 toppings (blank = none). Returns (toppings, total price)."""
+    available = ", ".join(sorted(BASE_TOPPINGS[item_type]))
+    while True:
+        answer = input(f"Toppings, up to {MAX_TOPPINGS} separated by commas "
+                       f"({available}), blank for none: ")
+        toppings = [t.strip() for t in answer.split(",") if t.strip()]
+        try:
+            result = select_item_toppings(
+                {"name": name, "item_type": item_type, "base_price": price}, toppings)
+            return result["toppings"], result["total_price"]
+        except (InvalidToppingError, InvalidItemError) as error:
+            print(error)
+
+
+def pick_option(label, options, default=None):
+    """Show numbered options and return the one chosen by number or name."""
+    options = sorted(options)
+    print(f"{label}:")
+    for number, option in enumerate(options, start=1):
+        print(f"  {number}. {option}")
+    suffix = f", blank for {default}" if default else ""
+    while True:
+        answer = input(f"Enter a number or name{suffix}: ").strip()
+        if not answer and default:
+            return default
+        if answer.isdecimal() and 1 <= int(answer) <= len(options):
+            return options[int(answer) - 1]
+        cleaned = answer.upper().replace(" ", "_")
+        if cleaned in options:
+            return cleaned
+        print(f"Please choose one of the {len(options)} options.")
+
+
+def choose_drink_options(name, drink_type, price):
+    """Ask for a flavour and ice level. Returns (flavour, ice level, adjusted price)."""
+    flavours = HOT_FLAVOURS if drink_type == "HOT" else COLD_FLAVOURS
+    flavour = pick_option("Flavour", flavours)
+    ice = "NO_ICE"
+    if drink_type == "COLD":
+        ice = pick_option("Ice", VALID_ICE_LEVELS, default="NO_ICE")
+    result = select_drink_options(
+        {"name": name, "drink_type": drink_type, "base_price": price}, flavour, ice)
+    return result["flavour"], result["ice_level"], result["adjusted_price"]
+
+
+def add_custom_item(order, line_info):
+    """Add an item with a size, toppings or drink options, where they apply."""
+    choice = input("Enter the item number to customise (0 to cancel): ").strip()
+    if choice == "0":
+        return
+    if not (choice.isdecimal() and int(choice) in menu):
+        print("Invalid item number.")
+        return
+
+    item_number = int(choice)
+    name, price = menu[item_number]
+    details = MENU_DETAILS[item_number]
+    extras = []
+    ingredients = list(details["ingredients"])
+
+    if details["category"] in CATEGORY_ALLOWED_SIZES:
+        size, price = choose_size(name, details["category"], price)
+        extras.append(size)
+    if details.get("item_type") in VALID_ITEMS:
+        toppings, price = choose_toppings(name, details["item_type"], price)
+        extras.extend(f"+{topping}" for topping in toppings)
+        ingredients.extend(topping.lower() for topping in toppings)
+    if details.get("drink_type"):
+        flavour, ice, price = choose_drink_options(name, details["drink_type"], price)
+        extras.extend([flavour, ice])
+
+    quantity = ask_quantity(f"How many {name}? (0 to cancel): ")
+    if quantity == 0:
+        return
+
+    line_name = f"{name} ({', '.join(extras)})" if extras else name
+    for line in order:
+        if line[0] == line_name:
+            line[2] += quantity
+            break
+    else:
+        order.append([line_name, round(price, 2), quantity])
+    line_info[line_name] = {"item_number": item_number, "ingredients": ingredients}
+    print(f"Added: {quantity} x {line_name}")
+
+
 def take_order():
     order = []
 
@@ -825,6 +966,91 @@ def apply_item_size(item: dict, size: str) -> dict:
         "size": normalised_size,
         "base_price": round(float(base_price), 2),
         "adjusted_price": adjusted_price,
+    }
+
+
+# ITEM TOPPINGS
+
+VALID_ITEMS = {"BURGER", "PIZZA", "WRAP"}
+
+BASE_TOPPINGS = {
+    "BURGER": {"CHEESE", "BACON", "LETTUCE", "TOMATO", "ONION", "JALAPENO"},
+    "PIZZA": {"CHEESE", "PEPPERONI", "MUSHROOM", "OLIVES", "ONION", "PEPPER"},
+    "WRAP": {"CHEESE", "LETTUCE", "TOMATO", "ONION", "AVOCADO", "JALAPENO"},
+}
+
+TOPPING_PRICES = {
+    "CHEESE": 0.50,
+    "BACON": 1.00,
+    "PEPPERONI": 1.00,
+    "AVOCADO": 1.20,
+    "LETTUCE": 0.25,
+    "TOMATO": 0.25,
+    "ONION": 0.25,
+    "MUSHROOM": 0.40,
+    "OLIVES": 0.40,
+    "PEPPER": 0.40,
+    "JALAPENO": 0.35,
+}
+
+MAX_TOPPINGS = 3
+
+
+def select_item_toppings(item: dict, toppings: list) -> dict:
+    if not isinstance(item, dict):
+        raise InvalidItemError("Item must be a dictionary.")
+
+    required_keys = {"name", "item_type", "base_price"}
+    if not required_keys.issubset(item.keys()):
+        raise InvalidItemError("Item is missing required keys.")
+
+    name = item["name"]
+    item_type = item["item_type"]
+    base_price = item["base_price"]
+
+    if not isinstance(name, str) or not name.strip():
+        raise InvalidItemError("Item name must be a non-empty string.")
+
+    if not isinstance(item_type, str) or item_type.strip().upper() not in VALID_ITEMS:
+        raise InvalidItemError("Unsupported item type.")
+
+    if isinstance(base_price, bool) or not isinstance(base_price, (int, float)) or base_price <= 0:
+        raise InvalidItemError("Base price must be a positive number.")
+
+    if not isinstance(toppings, list):
+        raise InvalidToppingError("Toppings must be a list.")
+
+    if len(toppings) > MAX_TOPPINGS:
+        raise InvalidToppingError("Maximum 3 toppings allowed.")
+
+    normalised_type = item_type.strip().upper()
+    allowed = BASE_TOPPINGS[normalised_type]
+    selected = []
+    extra_cost = 0.0
+
+    for topping in toppings:
+        if not isinstance(topping, str) or not topping.strip():
+            raise InvalidToppingError("Each topping must be a non-empty string.")
+
+        clean_topping = topping.strip().upper()
+        if clean_topping not in allowed:
+            raise InvalidToppingError(f"Topping '{clean_topping}' is not valid for {normalised_type}.")
+
+        if clean_topping in selected:
+            raise InvalidToppingError(f"Duplicate topping '{clean_topping}' is not allowed.")
+
+        selected.append(clean_topping)
+        extra_cost += TOPPING_PRICES[clean_topping]
+
+    total_price = round(base_price + extra_cost, 2)
+
+    return {
+        "name": name.strip(),
+        "item_type": normalised_type,
+        "toppings": selected,
+        "base_price": round(float(base_price), 2),
+        "extra_cost": round(extra_cost, 2),
+        "total_price": total_price,
     }
 
 
