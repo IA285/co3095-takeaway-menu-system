@@ -228,6 +228,63 @@ def get_customer_details():
     return {"name": name, "phone": phone.replace(" ", "")}
 
 
+# EDIT CUSTOMER DETAILS (US-16)
+
+def show_customer_details(details):
+    """Print the customer's name and phone number."""
+    print(f"Name: {details['name']}")
+    print(f"Phone: {details['phone']}")
+
+
+def _edit_name(details):
+    new_name = input("Enter your new name (leave blank to cancel): ").strip()
+    if not new_name:
+        print("Change cancelled.")
+    elif not validate_name(new_name):
+        print("Invalid name. Use letters, spaces, hyphens or apostrophes only. "
+              "Your name has not been changed.")
+    else:
+        details["name"] = new_name
+        print("Name updated.")
+        show_customer_details(details)
+
+
+def _edit_phone(details):
+    new_phone = input("Enter your new phone number (leave blank to cancel): ").strip()
+    if not new_phone:
+        print("Change cancelled.")
+    elif not validate_phone(new_phone):
+        print("Invalid phone number. Enter a UK number such as 07123 456789 "
+              "or +44 7123 456789. Your number has not been changed.")
+    else:
+        details["phone"] = new_phone.replace(" ", "")
+        print("Phone number updated.")
+        show_customer_details(details)
+
+
+def edit_customer_details(details):
+    """Let the customer edit their name or phone number.
+    Returns the updated details dictionary."""
+    if not details or "name" not in details or "phone" not in details:
+        print("No details to edit")
+        return details
+
+    details = dict(details)  # work on a copy so the caller's dict isn't changed mid-edit
+    while True:
+        print("\nYour details:")
+        show_customer_details(details)
+        choice = input("Enter 1 to edit your name, 2 to edit your phone number, "
+                       "or 0 to finish: ").strip()
+        if choice == "0":
+            return details
+        elif choice == "1":
+            _edit_name(details)
+        elif choice == "2":
+            _edit_phone(details)
+        else:
+            print("Invalid choice. Please try again.")
+
+
 def take_order():
     order = []
 
@@ -330,6 +387,62 @@ def check_allergen_and_diet_risk(
             return SafetyStatus.ALLERGY_BLOCK
 
     return SafetyStatus.SAFE
+
+# ORDER TOTAL AND TAX CALCULATOR
+
+def calculate_bill(items: list, is_takeaway: bool = True, include_bag: bool = False, is_late_night: bool = False) -> dict:
+    if not items:
+        raise EmptyBasketError("Order can NOT empty.")
+
+    total = 0.0
+    vat_total = 0.0
+    units_total = 0
+
+    for item in items:
+        qty = item.get("quantity", 0)
+        price = item.get("price", 0.0)
+        category = str(item.get("category", "HOT_FOOD")).strip().upper()
+
+        if qty <= 0 or price < 0:
+            raise EmptyBasketError(f"Invalid quantity: ({qty}) or price: ({price})")
+
+        line_net = price * qty
+        total += line_net
+        units_total += qty
+
+        if category == "COLD_FOOD" and is_takeaway:
+            line_vat = 0.0
+        elif category == "SOFT_DRINK":
+            line_vat = (line_net * 0.20) + (0.20 * qty)
+        else:
+            line_vat = line_net * 0.20
+
+        vat_total += line_vat
+
+    FeeForSmallOrders = 2.00 if total < 10.00 else 0.0
+
+    FeeForBag = 0.0
+    if include_bag:
+        if units_total <= 4:
+            FeeForBag = 0.30
+        elif units_total <= 9:
+            FeeForBag = 0.60
+        else:
+            FeeForBag = 0.90
+
+    FeeForLateNight = 2.50 if is_late_night else 0.0
+
+    gross_total = total + vat_total + FeeForSmallOrders + FeeForBag + FeeForLateNight
+
+    return {
+        "subtotal": round(total, 2),
+        "vat": round(vat_total, 2),
+        "SmallOrderFEE": round(FeeForSmallOrders, 2),
+        "bagFee": round(FeeForBag, 2),
+        "LateOrderFEE": round(FeeForLateNight, 2),
+        "total": round(gross_total, 2),
+    }
+
 
 if __name__ == "__main__":
     take_order()
