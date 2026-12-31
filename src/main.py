@@ -3,6 +3,7 @@ from enum import Enum
 import json
 import os
 import shutil
+import datetime
 
 # CUSTOM EXCEPTIONS
 
@@ -28,6 +29,31 @@ class OrderNotFoundError(Exception):
 
 class InvalidOrderStateError(Exception):
     """Raised when an invalid order status change is attempted."""
+    pass
+
+
+class InvalidItemError(Exception):
+    """Raised for an invalid item (used by item sizes and item toppings)."""
+    pass
+
+
+class InvalidSizeError(Exception):
+    """Raised when an item size is invalid or not allowed for the category."""
+    pass
+
+
+class InvalidToppingError(Exception):
+    """Raised when a topping choice is invalid."""
+    pass
+
+
+class InvalidDrinkError(Exception):
+    """Raised when a drink dictionary is invalid."""
+    pass
+
+
+class InvalidDrinkOptionError(Exception):
+    """Raised when a drink flavour or ice level is invalid."""
     pass
 
 
@@ -150,6 +176,57 @@ def search_menu(menu, keyword):
         print("No items found")
 
     return matches
+
+# STORE CUSTOMER DETAILS (US-15)
+
+def validate_name(name):
+    """Return True if the name has at least one letter and only letters,
+    spaces, hyphens or apostrophes."""
+    if not isinstance(name, str):
+        return False
+    name = name.strip()
+    if not name:
+        return False
+    if not any(char.isalpha() for char in name):
+        return False
+    return all(char.isalpha() or char in " -'" for char in name)
+
+
+def validate_phone(phone):
+    """Return True for a UK number: 11 digits starting with 0, or +44
+    followed by 10 digits. Spaces are ignored."""
+    if not isinstance(phone, str):
+        return False
+    phone = phone.replace(" ", "")
+    if phone.startswith("+44"):
+        digits = phone[3:]
+        expected_length = 10
+    elif phone.startswith("0"):
+        digits = phone
+        expected_length = 11
+    else:
+        return False
+    return len(digits) == expected_length and digits.isascii() and digits.isdigit()
+
+
+def get_customer_details():
+    """Ask for a name and phone number until both are valid, then return
+    them as {"name": ..., "phone": ...}. Spaces are removed from the phone."""
+    while True:
+        name = input("Enter your name: ").strip()
+        if validate_name(name):
+            break
+        print("Invalid name. Use letters, spaces, hyphens or apostrophes only.")
+
+    while True:
+        phone = input("Enter your phone number: ").strip()
+        if validate_phone(phone):
+            break
+        print("Invalid phone number. Enter a UK number such as "
+              "07123 456789 or +44 7123 456789.")
+
+    return {"name": name, "phone": phone.replace(" ", "")}
+
 
 def take_order():
     order = []
