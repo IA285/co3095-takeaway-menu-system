@@ -426,8 +426,121 @@ def add_custom_item(order, line_info):
     print(f"Added: {quantity} x {line_name}")
 
 
+def ask_dietary_preferences():
+    """Ask for a diet and allergens. Returns {"diet": ..., "allergens": [...]}."""
+    while True:
+        diet = input("Diet (NONE, VEGAN or HALAL): ").strip().upper() or "NONE"
+        if diet in ("NONE", "VEGAN", "HALAL"):
+            break
+        print("Please enter NONE, VEGAN or HALAL.")
+    answer = input("Allergens, separated by commas (blank for none): ")
+    allergens = [a.strip().lower() for a in answer.split(",") if a.strip()]
+    return {"diet": diet, "allergens": allergens}
+
+
+def check_order_safety(order, line_info, prefs):
+    """Print the safety status of each order line. Returns True if all are SAFE."""
+    all_safe = True
+    for name, _price, _quantity in order:
+        details = MENU_DETAILS.get(menu_number_for(name, line_info), {})
+        ingredients = line_info.get(name, {}).get("ingredients", details.get("ingredients"))
+        status = check_allergen_and_diet_risk(
+            ingredients or ["unknown"],
+            details.get("station", "DRINKS"),
+            prefs["allergens"],
+            prefs["diet"],
+        )
+        print(f"{name}: {status.value}")
+        if status != SafetyStatus.SAFE:
+            all_safe = False
+    return all_safe
+
+
+def build_bill_items(order, line_info):
+    """Turn order lines into the item dictionaries calculate_bill expects."""
+    items = []
+    for name, price, quantity in order:
+        details = MENU_DETAILS.get(menu_number_for(name, line_info), {})
+        items.append({
+            "name": name,
+            "price": price,
+            "quantity": quantity,
+            "category": details.get("vat", "HOT_FOOD"),
+        })
+    return items
+
+
+def is_late_night(now):
+    return now.hour >= LATE_NIGHT_START_HOUR or now.hour < LATE_NIGHT_END_HOUR
+
+
+def print_bill(bill):
+    print("\n--- Bill ---")
+    print(f"Subtotal: £{bill['subtotal']:.2f}")
+    print(f"VAT: £{bill['vat']:.2f}")
+    if bill["SmallOrderFEE"]:
+        print(f"Small order fee: £{bill['SmallOrderFEE']:.2f}")
+    if bill["bagFee"]:
+        print(f"Bag fee: £{bill['bagFee']:.2f}")
+    if bill["LateOrderFEE"]:
+        print(f"Late night fee: £{bill['LateOrderFEE']:.2f}")
+    print(f"Total to pay: £{bill['total']:.2f}")
+
+
+def checkout(order, line_info, session, now=None):
+    """Run checkout. Returns True if the order was placed."""
+    if not order:
+        print("Your order is empty. Add an item before checking out.")
+        return False
+
+    print("\n--- Checkout ---")
+    show_order(order)
+
+    if session["prefs"] and not check_order_safety(order, line_info, session["prefs"]):
+        print("Checkout blocked: remove the items marked above and try again.")
+        return False
+
+    if session["details"] is None:
+        session["details"] = get_customer_details()
+    details = session["details"]
+
+    address = delivery_address() if ask_yes_no("Is this for delivery? (y/n): ") else None
+    include_bag = ask_yes_no("Add a bag? (y/n): ")
+
+    now = now or datetime.datetime.now()
+    bill = calculate_bill(build_bill_items(order, line_info), True, include_bag, is_late_night(now))
+    print_bill(bill)
+
+    payment_details()
+
+    record = {
+        "order_id": now.strftime("ORD-%Y%m%d%H%M%S"),
+        "customer_id": details["phone"],
+        "timestamp": now.isoformat(timespec="seconds"),
+        "items": [f"{quantity} x {name}" for name, _price, quantity in order],
+        "gross_total": bill["total"],
+        "status": "PLACED",
+        "customer_name": details["name"],
+        "delivery_address": address,
+    }
+    try:
+        SaveOrder(record)
+    except (ValueError, DuplicateOrderError, OSError) as error:
+        print(f"Warning: your order could not be saved ({error}).")
+
+    ready_early = now + datetime.timedelta(minutes=15)
+    ready_late = now + datetime.timedelta(minutes=30)
+    print(f"Thank you for ordering, {details['name']}! "
+          f"Your order should be ready between {ready_early:%H:%M} and {ready_late:%H:%M}.")
+    return True
+
+
+# TAKE ORDER
+
 def take_order():
     order = []
+    line_info = {}  # extra details for customised order lines
+    session = {"details": None, "prefs": None}
 
     while True:
         print("\n--- Takeaway Menu ---")
@@ -437,18 +550,33 @@ def take_order():
         show_order(order)
         print(f"Total: £{get_total(order):.2f}")
 
-        choice = input("\nEnter an item number to add, 'r' to remove, 's' to search, 'm' for menu, or 'c' to checkout: ").strip().lower()
+        choice = input(
+            "\nEnter an item number to add, or: 'o' customise an item (size/toppings/drink), "
+            "'r' remove, 's' search, 'n' enter your details, 'e' edit your details, "
+            "'a' allergy/diet check, 'm' menu, 'c' checkout: "
+        ).strip().lower()
 
         if choice == "c":
-            print("\n--- Checkout ---")
-            show_order(order)
-            print(f"Final total: £{get_total(order):.2f}")
-            print("Thank you for ordering! Goodbye.")
-            break
+            if checkout(order, line_info, session):
+                break
+
+        elif choice == "o":
+            add_custom_item(order, line_info)
 
         elif choice == "s":
             keyword = input("Enter a menu item to search for: ")
             search_menu(menu, keyword)
+
+        elif choice == "n":
+            session["details"] = get_customer_details()
+
+        elif choice == "e":
+            session["details"] = edit_customer_details(session["details"])
+
+        elif choice == "a":
+            session["prefs"] = ask_dietary_preferences()
+            if order:
+                check_order_safety(order, line_info, session["prefs"])
 
         elif choice == "m":
             continue
@@ -461,6 +589,7 @@ def take_order():
 
         else:
             print("Invalid input. Please try again.")
+
 
 def check_allergen_and_diet_risk(
         dish_ingredients: list,
