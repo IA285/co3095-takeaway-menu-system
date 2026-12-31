@@ -497,7 +497,11 @@ def checkout(order, line_info, session, now=None):
     show_order(order)
 
     if session["prefs"] and not check_order_safety(order, line_info, session["prefs"]):
-        print("Checkout blocked: remove the items marked above and try again.")
+        prefs = session["prefs"]
+        print(f"Your diet is {prefs['diet']} and your allergens are "
+              f"{', '.join(prefs['allergens']) or 'none'}.")
+        print("Checkout blocked: remove the items marked above, "
+              "or press 'a' to change your diet and allergens.")
         return False
 
     if session["details"] is None:
